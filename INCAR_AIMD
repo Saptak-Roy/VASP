@@ -1,0 +1,22 @@
+# Molecular Dynamics Settings
+IBRION = 0
+NSW    = 20000       
+POTIM  = 2.0        
+MDALGO = 2           # Nosé-Hoover thermostat (more accurate for NVT)
+SMASS  = 3.0         # Nose mass parameter (controls temp fluctuations)
+TEBEG  = 1200         
+ISIF   = 2           # Fixed lattice volume/shape, move ions only
+ISYM   = 0           # Switch off symmetry (essential for MD)
+
+# Electronic Settings
+PREC   = Normal      # 'Accurate' is very slow for MD; 'Normal' is standard
+ENCUT  = 400         # Check if 500 is strictly necessary;
+NELM   = 100         
+NELMIN = 5
+LREAL  = Auto
+GGA    = PE          # PBEsol is excellent for TiO2 lattice dynamics
+ALGO   = Fast    # RMM-DIIS is much faster for MD steps
+LWAVE  = .FALSE.     # Don't save WAVECAR every step (saves TBs of space)
+LCHARG = .FALSE.     # Don't save CHGCAR every step
+ADDGRID = .TRUE.
+NCORE = 4

@@ -1,0 +1,318 @@
+# Full Phonon Calculation Workflow Using Phonopy + VASP
+
+This workflow calculates:
+
+* phonon band structure
+* phonon DOS
+* thermal properties at 300 K
+* dynamical stability
+
+---
+
+# STEP 0 — Prepare Relaxed Structure
+
+You must first fully relax your structure in VASP.
+
+After relaxation:
+
+* forces should be very small
+* stress minimized
+* use `CONTCAR` as final structure
+
+Copy:
+
+```bash id="nhmjlwm"
+cp CONTCAR POSCAR
+```
+
+---
+
+# STEP 1 — Create Supercell Displacements
+
+## For bulk materials
+
+```bash id="kwt4ow"
+phonopy -d --dim="2 2 2"
+```
+
+## For 2D materials
+
+```bash id="jlwm5m"
+phonopy -d --dim="4 4 1"
+```
+
+This creates:
+
+* `SPOSCAR`
+* `phonopy_disp.yaml`
+* `POSCAR-001`
+* `POSCAR-002`
+* etc.
+
+---
+
+# STEP 2 — Create VASP Calculation Folders
+
+Example:
+
+```bash id="azkl83"
+mkdir disp-001
+cp POSCAR-001 disp-001/POSCAR
+cp INCAR POTCAR KPOINTS disp-001/
+```
+
+Do this for ALL displaced structures.
+
+---
+
+# STEP 3 — Prepare INCAR for Phonon Forces
+
+Use this INCAR:
+
+```bash id="9hgb3j"
+SYSTEM = Phonon
+
+ENCUT = 520
+PREC  = Accurate
+EDIFF = 1E-8
+
+IBRION = -1
+NSW = 1
+ISIF = 2
+
+ISMEAR = 0
+SIGMA = 0.05
+
+LREAL = .FALSE.
+ADDGRID = .TRUE.
+```
+
+Important:
+
+* NO relaxation
+* only force calculation
+
+---
+
+# STEP 4 — KPOINTS
+
+Example:
+
+## Bulk
+
+```bash id="4n2hzm"
+Automatic mesh
+0
+Gamma
+6 6 6
+0 0 0
+```
+
+## 2D
+
+```bash id="x5y7su"
+Automatic mesh
+0
+Gamma
+9 9 1
+0 0 0
+```
+
+---
+
+# STEP 5 — Run VASP for Every Displacement
+
+Inside each folder:
+
+```bash id="4vjlwm"
+mpirun -np 8 vasp_std
+```
+
+After completion each folder should contain:
+
+* `vasprun.xml`
+
+---
+
+# STEP 6 — Generate FORCE_SETS
+
+Return to main directory and run:
+
+```bash id="8h2y6w"
+phonopy -f disp-*/vasprun.xml
+```
+
+This creates:
+
+```bash id="3h6l0w"
+FORCE_SETS
+```
+
+---
+
+# STEP 7 — Generate FORCE_CONSTANTS
+
+Recommended:
+
+```bash id="7q8nlf"
+phonopy --writefc
+```
+
+This creates:
+
+```bash id="n1d5st"
+FORCE_CONSTANTS
+```
+
+---
+
+# STEP 8 — Calculate Phonon Band Structure
+
+## Create band path
+
+Example:
+
+```bash id="6f6m2g"
+phonopy --band="0 0 0  0.5 0 0  0.5 0.5 0.5  0 0 0" --dim="2 2 2"
+```
+
+This generates:
+
+* `band.yaml`
+
+---
+
+# STEP 9 — Plot Band Structure
+
+## Interactive plot
+
+```bash id="j7m5cu"
+phonopy-bandplot band.yaml
+```
+
+## Save directly
+
+```bash id="3t4o8u"
+phonopy-bandplot --save band.yaml
+```
+
+Output:
+
+* `band.pdf`
+
+---
+
+# STEP 10 — Gnuplot Method (Optional)
+
+Generate gnuplot data:
+
+```bash id="pl0f4k"
+phonopy-bandplot --gnuplot band.yaml > band.dat
+```
+
+Open Gnuplot:
+
+```bash id="0v6vkg"
+gnuplot
+```
+
+Plot:
+
+```gnuplot id="0lgh4v"
+plot for [i=2:20] "band.dat" using 1:i with lines notitle
+```
+
+---
+
+# STEP 11 — Calculate Thermal Properties at 300 K
+
+Run:
+
+```bash id="8myjlwm"
+phonopy -t --dim="2 2 2" --mesh="20 20 20" -c POSCAR --tmax=300 --tmin=300
+```
+
+For 2D:
+
+```bash id="jv1vpa"
+phonopy -t --dim="4 4 1" --mesh="40 40 1" -c POSCAR --tmax=300 --tmin=300
+```
+
+---
+
+# Thermal Quantities
+
+Phonopy computes:
+
+* Helmholtz free energy
+* entropy
+* heat capacity
+
+using Bose-Einstein phonon statistics:
+
+F(T)=\frac{1}{2}\sum_{q\nu}\hbar\omega_{q\nu}+k_BT\sum_{q\nu}\ln\left(1-e^{-\hbar\omega_{q\nu}/k_BT}\right)
+
+---
+
+# STEP 12 — Output Files
+
+Important outputs:
+
+| File                      | Meaning                     |
+| ------------------------- | --------------------------- |
+| `FORCE_SETS`              | forces from displaced cells |
+| `FORCE_CONSTANTS`         | harmonic force constants    |
+| `band.yaml`               | phonon bands                |
+| `mesh.yaml`               | phonon mesh                 |
+| `thermal_properties.yaml` | thermal properties          |
+| `band.pdf`                | phonon band plot            |
+
+---
+
+# STEP 13 — Check Dynamical Stability
+
+## Stable structure
+
+All phonon frequencies positive.
+
+## Unstable structure
+
+Imaginary frequencies appear below zero.
+
+Usually caused by:
+
+* poor relaxation
+* small supercell
+* insufficient vacuum (2D)
+* low ENCUT
+* bad k-mesh
+
+---
+
+# Recommended Settings
+
+| System | Supercell          | Mesh       |
+| ------ | ------------------ | ---------- |
+| Bulk   | `2×2×2` or `3×3×3` | `20×20×20` |
+| 2D     | `4×4×1`            | `40×40×1`  |
+
+---
+
+# Complete Minimal Workflow
+
+```bash id="0jcl7r"
+phonopy -d --dim="2 2 2"
+
+# Run VASP for all POSCAR-00X
+
+phonopy -f disp-*/vasprun.xml
+
+phonopy --writefc
+
+phonopy --band="0 0 0 0.5 0 0" --dim="2 2 2"
+
+phonopy-bandplot --save band.yaml
+
+phonopy -t --mesh="20 20 20" --dim="2 2 2" -c POSCAR --tmax=300 --tmin=300
+```
+

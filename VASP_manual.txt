@@ -1,0 +1,201 @@
+﻿Advanced Computational Materials Research Laboratory
+Chittagong University of Engineering and Technology
+VASP MANUAL
+
+I HOPE YOU KNOW WHAT YOU ARE DOING!
+
+
+Step 1:Determination of cut-off energy(ENCUT) and kpoints
+
+Cut-off Energy trial should begin from ENMAX in POTCAR with a fixed kpoints
+    • After getting enough data of Cut-off energy vs final total free energy(E0), we have to find a saturated point from the curve and fix the final cut-off energy for our further calculation.
+→ Final total free energy(E0) can be get from OSZICAR / type vasp.out
+    • After that we have to follow the same path to get the suitable kpoints where trial should be done with the final cut-off energy with respect to different kpoints.
+(mkdir trial --> cd trial --> mkdir ecut kpts --> cd ecut/kpts --> input files --> execute scripts)
+
+
+
+Step 2: Relaxation/Geometry Optimization of the Structure
+
+Input files: INCAR,POSCAR,POTCAR,KPOINTS
+    • Create POSCAR from .cif or get from available database(Materials Project)
+→ Standardize it by vaspkit (603) and rename it as POSCAR
+602--> Find Primitive Cell
+603--> Find Standard Conventional Cell
+    • Create POTCAR : 
+→ cat ~/vasp/potpaw_PBE.64/H/POTCAR > POTCAR
+→ cat ~/vasp/potpaw_PBE.64/O/POTCAR >> POTCAR
+→ check that all the potentials are set sequentially wrt POSCAR: CTRL+F ( End of Dataset)
+    • Create KPOINTS (102) and set the suitable kpoints got from the trial to get more accuracy.
+    • Create INCAR (available in the folder)
+→ INCAR parameters should be same always for the structure to any calculation
+    • Run
+→ for run: mpirun -np 36 vasp_std
+→ for non-collinear spin mode: mpirun -np 36 vasp_ncl
+
+
+
+
+Step 3: SCF optimization
+
+Input files: INCAR,POTCAR,KPOINTS,CONTCAR from geometry optimization
+    • copy the required input files from geo_opt folder
+→ cp INCAR POTCAR KPOINTS CONTCAR ~/vasp/…../scf
+(CONTCAR is the relaxed structure file)	
+    • rename CONTCAR as POSCAR 
+→ mv CONTCAR POSCAR
+    • Run
+
+
+
+
+Step 4: Determination of the BAND structure and DOS
+
+Input files: INCAR,POTCAR,POSCAR,CHGCAR,WAVECAR from scf optimization
+    • copy the required input files from scf_opt folder
+→ cp INCAR POSCAR POTCAR CHGCAR WAVECAR ~/vasp/…../band
+    • create KPATH.in(303) and rename it as KPOINTS
+→ mv KPATH.in KPOINTS
+    • RUN 
+    • Get the band structure data (211)
+    • Get the dos data (111)
+
+For hybrid calculation: 
+    • Do hybrid scf_opt
+→ same as mentioned earlier just with hybrid INCAR(available in the folder) 
+    • Create KPATH.in (303)
+    • Generate KPONTS(251)
+    •  RUN
+    • Get the band structure data (252)
+    • Get the dos data (111)
+  
+
+
+                 
+Step 5: Determination of the mechanical properties
+
+Input files: INCAR,POSCAR,POTCAR,KPOINTS(accuracy should be good enough: 0.01) 
+
+    • Prepare VPKIT.in file and set the value of first line to 1  
+1                    ! 1 for pre-processing; 2 for post-processing
+3D                   ! 2D for two-dimentional, 3D for bulk
+7                    ! number of strain case
+-0.015 -0.010 -0.005 0.000 0.005 0.010 0.015  ! Strain range
+    • After that to get 
+→ Elastic-Constants Using Stress-Strain Method (200) [faster and preferable]
+→ Elastic-Constants Using Energy-Strain Method (201)
+    • Do batch Run all the elastic constants created in a folder
+    • Modify the value of the first line in VPKIT.in file to 2 
+    • Get all the mechanical data (200/201)
+
+
+
+
+
+Step 6: Determination of the optical properties
+
+Input files: INCAR,POTCAR,POSCAR,KPOINTS,CHGCAR,WAVECAR from scf optimization
+    • copy the required input files from scf_opt folder
+→ cp INCAR POSCAR POTCAR CHGCAR WAVECAR KPOINTS ~/vasp/…../optical
+cp ../scf_hse06/POSCAR ../scf_hse06/POTCAR ../scf_hse06/WAVECAR ../scf_hse06/KPOINTS ../scf_hse06/CHGCAR ../../BaZrO3/optical/INCAR .
+    • RUN
+    • Get the optical properties data (71)
+
+
+
+
+Step 7: Determination of phonon calculation
+1. Create INCAR POSCAR KPOINT POTCAR
+2. mv POSCAR POSCAR-unitcell
+3. phonopy -d --dim="2 2 2" -c POSCAR-unitcell (warning : Don't use more than dim 2 2 2 our pc can't handle)
+4. mv SPOSCAR POSCAR
+   export OMP_NUM_THREADS=1
+5. mpirun -np 16 vasp_std
+6. phonopy --fc vasprun.xml
+7. gedit band.conf
+   
+   # Phonon band structure configuration
+   DIM = 2 2 2
+
+  # Define the primitive axis in fractional coordinates
+  PRIMITIVE_AXIS = 1.0 0.0 0.0  0.0 1.0 0.0  0.0 0.0 1.0
+
+  # High symmetry points in the Brillouin zone 
+  # This path covers G-X-M-G-R
+  BAND = 0.0 0.0 0.0  0.5 0.0 0.0  0.5 0.5 0.0  0.0 0.0 0.0  0.5 0.5 0.5
+
+  # Read pre-calculated force constants
+  FORCE_CONSTANTS = READ
+  (For 2D band.conf
+  # Phonon band structure configuration
+   DIM = 4 4 1
+
+  # Define the primitive axis in fractional coordinates
+  PRIMITIVE_AXIS = 1.0 0.0 0.0  0.0 1.0 0.0  0.0 0.0 1.0
+
+  # High symmetry points in the Brillouin zone 
+  # This path covers G-M-K-G
+  BAND = 0.0 0.0 0.0  0.5 0.5 0.0  0.33 0.33 0.33  0.0 0.0 0.0
+
+  # Read pre-calculated force constants
+  FORCE_CONSTANTS = READ)
+
+8. phonopy --dim="2 2 2" -c POSCAR-unitcell band.conf
+9. phonopy-bandplot band.yaml (for data phonopy-bandplot --gnuplot band.yaml)
+
+For DOS and Specific Heat
+1. gedit mesh.conf
+   
+   # Optimized mesh configuration for phonon DOS and thermal properties of 
+   DIM = 2 2 2        # Slightly larger supercell to improve accuracy
+   MP = 16 16 16      # Finer Monkhorst-Pack grid for better q-point sampling
+   FORCE_CONSTANTS = READ  # Use pre-calculated force constants from FORCE_SETS
+
+2. phonopy --dim="2 2 2" -c POSCAR-unitcell -p mesh.conf
+3. phonopy --dim="2 2 2" -c POSCAR-unitcell -t -p mesh.conf
+
+For PDOS
+1. gedit pdos.conf
+
+   # Optimized mesh configuration for PDOS calculation of Cs₃ISe
+   DIM = 2 2 2        # Supercell dimensions
+   MP = 16 16 16      # Monkhorst-Pack grid for sampling q-points
+
+   # PDOS calculation: Define groups of atoms to project onto
+   # Example: Project onto atom 1, atoms 2 and 3, atoms 4, and all four atoms together
+   PDOS = 1, 2 3, 4, 1 2 3 4
+   FORCE_CONSTANTS = READ  # Use pre-calculated force constants
+
+2. phonopy --dim="2 2 2" -c POSCAR-unitcell -p pdos.conf
+
+other bandplot option
+・phonopy-bandplot -h
+・phonopy-bandplot --xlabel="" --ylabel="Frequency (THz)" --title="Fe2VAl" --fmin=0 --fmax=12
+・phonopy-bandplot --gnuplot
+・phonopy-bandplot --xlabel="" --ylabel="Frequency (THz)" --title="Fe2VAl" --fmin=0 --fmax=12 --dos=total_dos.dat
+・phonopy-bandplot --xlabel="" --ylabel="Frequency (THz)" --title="Fe2VAl" --fmin=0 --fmax=12 --dos=projected_dos.dat
+
+
+
+
+Step 8: Determination of phonon calculation
+ phono3py -d --dim="2 2 2" -c POSCAR
+ run script "prepare"
+ then run script "run_ltc"
+ phono3py --cf3 disp-{00001..00755}/vasprun.xml (here in this bracket {00001..00755} it will be numbe rof foleder you created)
+ phono3py --fc-symmetry (if you get error rename the poscar file)
+ phono3py --mesh 11 11 11 --br
+ phono3py-kdeplot kappa-m111111.hdf5 (for phonon lifetime vs phonon frequency curve)
+ 
+ 
+ 
+Step 8: Determination of the thermoelectric properties
+Input files: INCAR,POTCAR,POSCAR,CHGCAR,WAVECAR, KPOINTS from scf optimization (hybrid)
+    •  RUN
+    • vaspkit 781
+    • replace "case" with folder name
+
+
+
+
+
